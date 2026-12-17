@@ -1,0 +1,25 @@
+name: Bug report
+description: A skill gives wrong guidance, or skillcheck misbehaves
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: input
+    id: skill
+    attributes:
+      label: Skill or tool affected
+      placeholder: e.g. caption-quality, tools/skillcheck.mjs
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong?
+      description: Quote the guidance or command output. Do not paste real account names, balances, or private paths.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should it say or do instead?
+    validations:
+      required: true

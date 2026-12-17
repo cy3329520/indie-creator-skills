@@ -1,0 +1,35 @@
+name: New skill proposal
+description: Propose a new skill for the pack
+title: "[skill] "
+labels: ["new-skill"]
+body:
+  - type: input
+    id: skill-name
+    attributes:
+      label: Proposed skill name (kebab-case)
+      placeholder: e.g. cover-art-specs
+    validations:
+      required: true
+  - type: textarea
+    id: trigger
+    attributes:
+      label: When should it trigger?
+      description: The user requests or situations that should select this skill.
+    validations:
+      required: true
+  - type: textarea
+    id: method
+    attributes:
+      label: Generic method
+      description: Steps, criteria, and pitfalls — generic only, no real accounts, balances, earnings, or private paths.
+    validations:
+      required: true
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Rules
+      options:
+        - label: Contains no identifying details (accounts, balances, private paths)
+          required: true
+        - label: Account actions go through official channels with human confirmation
+          required: true
