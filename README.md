@@ -52,12 +52,15 @@ npm test        # unit tests: validator, broken fixtures, trigger accuracy
 npm run check   # validate all skills + run trigger tests with a full report
 ```
 
-`tools/skillcheck.mjs` (zero dependencies, Node 18+) checks frontmatter,
-name/directory consistency, description trigger wording, required sections,
-and internal links. It then scores sample user requests
+`tools/skillcheck.mjs` (zero dependencies, Node 18+) checks frontmatter
+(including unknown-field typos), name/directory consistency and the 64-char
+name limit, description trigger wording, near-duplicate descriptions that
+would collide at routing time, required sections, and internal links. It
+then scores sample user requests
 (`tools/triggers.json`, at least 3 positives per skill plus shared negatives)
 against skill descriptions to prove each skill triggers on its own requests
-and not on unrelated ones.
+and not on unrelated ones. Add `--json` for a machine-readable report
+(exit codes unchanged) to wire it into CI.
 
 ## Principles
 
@@ -82,7 +85,6 @@ and not on unrelated ones.
 - More skills from the same workflow family (cover-art specs, release notes,
   store-page copy checks) as they prove out in daily use.
 - Optional per-skill example conversations.
-- A `--json` report mode for skillcheck.
 
 ## Contributing
 

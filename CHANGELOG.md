@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- `tools/skillcheck.mjs --json`: machine-readable report for CI
+  (skills, problems, trigger results; exit codes unchanged).
+- skillcheck now also flags unknown frontmatter fields (typo guard),
+  names over the 64-char spec limit, and near-duplicate descriptions
+  (token similarity ≥ 0.5) that would collide at routing time.
+
 ## 0.1.0 — 2026-12-17
 
 - Initial release: six skills (html5-portal-submission, game-save-qa,

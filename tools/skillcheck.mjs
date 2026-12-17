@@ -2,14 +2,18 @@
 // skillcheck — zero-dependency validator + trigger tester for Agent Skills packs.
 //
 // Usage:
-//   node tools/skillcheck.mjs [skills-dir] [--triggers path] [--no-triggers]
+//   node tools/skillcheck.mjs [skills-dir] [--triggers path] [--no-triggers] [--json]
 //
 // Validates every <skills-dir>/<skill>/SKILL.md:
-//   - YAML frontmatter present with required fields (name, description)
-//   - name is kebab-case and matches the directory name
+//   - YAML frontmatter present with required fields (name, description),
+//     and no unknown fields (typo guard; spec fields only)
+//   - name is kebab-case, ≤64 chars, and matches the directory name
 //   - description is 80–600 chars and states a trigger ("Use when ...")
+//   - no two descriptions are near-duplicates (trigger-collision risk)
 //   - required body sections exist
 //   - relative markdown links resolve to real files
+// With --json, prints one machine-readable report object instead of the
+// human log (for CI annotations and dashboards); exit codes are unchanged.
 // Then runs trigger tests (tools/triggers.json): sample user requests are
 // matched against skill names+descriptions by keyword scoring; each positive
 // case must select its expected skill, each negative case must select none.
@@ -80,6 +84,31 @@ export function scoreSkill(skill, promptTokens) {
 
 export const MATCH_THRESHOLD = 4;
 
+// Frontmatter fields defined by the Agent Skills spec. Anything else is
+// almost always a typo (e.g. "descrption") that silently drops metadata.
+export const KNOWN_FIELDS = new Set([
+  "name",
+  "description",
+  "license",
+  "compatibility",
+  "metadata",
+  "allowed-tools",
+]);
+
+// Jaccard similarity of two descriptions' token sets. Pairs at or above
+// SIMILARITY_LIMIT compete for the same requests, so agents route between
+// them unreliably; the bundled pack's highest pair scores ~0.08.
+export const SIMILARITY_LIMIT = 0.5;
+
+export function descriptionSimilarity(a, b) {
+  const setA = tokenize(a);
+  const setB = tokenize(b);
+  if (setA.size === 0 || setB.size === 0) return 0;
+  let intersection = 0;
+  for (const token of setA) if (setB.has(token)) intersection += 1;
+  return intersection / (setA.size + setB.size - intersection);
+}
+
 export function matchSkill(skills, prompt) {
   const promptTokens = tokenize(prompt);
   const ranked = skills
@@ -120,8 +149,18 @@ export function validateSkills(skillsDir) {
     const { name, description } = parsed.fields;
     if (!name) problems.push(`${dirName}: frontmatter field "name" is required`);
     if (!description) problems.push(`${dirName}: frontmatter field "description" is required`);
+    for (const field of Object.keys(parsed.fields)) {
+      if (!KNOWN_FIELDS.has(field)) {
+        problems.push(
+          `${dirName}: unknown frontmatter field "${field}" (spec fields: ${[...KNOWN_FIELDS].join(", ")})`,
+        );
+      }
+    }
     if (name && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name)) {
       problems.push(`${dirName}: name "${name}" is not kebab-case`);
+    }
+    if (name && name.length > 64) {
+      problems.push(`${dirName}: name length ${name.length} exceeds the 64-char spec limit`);
     }
     if (name && name !== dirName) {
       problems.push(`${dirName}: name "${name}" does not match directory name`);
@@ -151,6 +190,21 @@ export function validateSkills(skillsDir) {
     }
     if (name && description) {
       skills.push({ name, description, dir: skillDir });
+    }
+  }
+  for (let i = 0; i < skills.length; i++) {
+    for (let j = i + 1; j < skills.length; j++) {
+      const similarity = descriptionSimilarity(
+        skills[i].description,
+        skills[j].description,
+      );
+      if (similarity >= SIMILARITY_LIMIT) {
+        problems.push(
+          `${skills[i].name} + ${skills[j].name}: descriptions are near-duplicates ` +
+            `(similarity ${similarity.toFixed(2)} ≥ ${SIMILARITY_LIMIT}); ` +
+            `agents will route between them unreliably — differentiate the triggers`,
+        );
+      }
     }
   }
   return { skills, problems };
@@ -189,16 +243,19 @@ function main(argv) {
   let skillsDir = join(here, "..", "skills");
   let triggersPath = join(here, "triggers.json");
   let runTriggers = true;
+  let json = false;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--help" || arg === "-h") {
       console.log(
-        "usage: node tools/skillcheck.mjs [skills-dir] [--triggers path] [--no-triggers]",
+        "usage: node tools/skillcheck.mjs [skills-dir] [--triggers path] [--no-triggers] [--json]",
       );
       return 0;
     } else if (arg === "--no-triggers") {
       runTriggers = false;
+    } else if (arg === "--json") {
+      json = true;
     } else if (arg === "--triggers") {
       if (!argv[i + 1]) {
         console.error("--triggers requires a path");
@@ -214,29 +271,55 @@ function main(argv) {
   }
 
   const { skills, problems } = validateSkills(skillsDir);
-  console.log(`skills found: ${skills.length} (${skills.map((s) => s.name).join(", ")})`);
-  for (const problem of problems) console.log(`FAIL: ${problem}`);
-  if (problems.length === 0) console.log("validation: ok");
 
-  let triggerFailures = 0;
+  let triggerReport = null;
   if (runTriggers) {
     if (!existsSync(triggersPath)) {
       console.error(`triggers file not found: ${triggersPath}`);
       return 2;
     }
     const triggers = JSON.parse(readFileSync(triggersPath, "utf8"));
-    const { results, passed, total } = runTriggerTests(skills, triggers);
-    for (const r of results) {
+    triggerReport = runTriggerTests(skills, triggers);
+  }
+  const triggerFailures = triggerReport
+    ? triggerReport.total - triggerReport.passed
+    : 0;
+  const failed = problems.length + triggerFailures;
+
+  if (json) {
+    console.log(
+      JSON.stringify(
+        {
+          ok: failed === 0,
+          skills: skills.map((s) => s.name),
+          problems,
+          triggers: triggerReport
+            ? {
+                passed: triggerReport.passed,
+                total: triggerReport.total,
+                results: triggerReport.results,
+              }
+            : null,
+        },
+        null,
+        2,
+      ),
+    );
+    return failed ? 1 : 0;
+  }
+
+  console.log(`skills found: ${skills.length} (${skills.map((s) => s.name).join(", ")})`);
+  for (const problem of problems) console.log(`FAIL: ${problem}`);
+  if (problems.length === 0) console.log("validation: ok");
+  if (triggerReport) {
+    for (const r of triggerReport.results) {
       const label = r.kind === "positive" ? `expect ${r.expect}` : "expect no match";
       console.log(
         `${r.pass ? "ok  " : "FAIL"} [${r.kind}] ${label}, got ${r.got ?? "none"} (top score ${r.topScore}) — ${r.prompt}`,
       );
-      if (!r.pass) triggerFailures += 1;
     }
-    console.log(`trigger tests: ${passed}/${total} passed`);
+    console.log(`trigger tests: ${triggerReport.passed}/${triggerReport.total} passed`);
   }
-
-  const failed = problems.length + triggerFailures;
   console.log(failed ? `skillcheck: FAILED (${failed} problem(s))` : "skillcheck: ok");
   return failed ? 1 : 0;
 }

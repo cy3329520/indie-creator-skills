@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  descriptionSimilarity,
   matchSkill,
   parseFrontmatter,
   runTriggerTests,
@@ -103,6 +104,50 @@ test("a minimal valid fixture passes, missing SKILL.md fails", () => {
 test("matchSkill returns no match below threshold", () => {
   const { skills } = validateSkills(skillsDir);
   assert.equal(matchSkill(skills, "write a poem about the moon").match, null);
+});
+
+test("unknown frontmatter fields and over-long names fail validation", () => {
+  const base = mkdtempSync(join(tmpdir(), "skillcheck-"));
+  const longName = "a".repeat(65);
+  writeSkill(base, longName, [
+    "---",
+    `name: ${longName}`,
+    'description: "Use when demonstrating the validator on a minimal fixture skill inside the automated test suite."',
+    "descrption: typo field that must be caught",
+    "---",
+    VALID_BODY,
+  ].join("\n"));
+  const { problems } = validateSkills(base);
+  assert.ok(problems.some((p) => p.includes('unknown frontmatter field "descrption"')), problems.join("; "));
+  assert.ok(problems.some((p) => p.includes("64-char")), problems.join("; "));
+});
+
+test("near-duplicate descriptions are flagged as trigger collisions", () => {
+  const base = mkdtempSync(join(tmpdir(), "skillcheck-"));
+  const description =
+    "Use when checking subtitle reading speed, flash captions and line length in SRT files before publishing short vertical videos.";
+  for (const name of ["caption-a", "caption-b"]) {
+    writeSkill(base, name, [
+      "---",
+      `name: ${name}`,
+      `description: "${description}"`,
+      "---",
+      VALID_BODY,
+    ].join("\n"));
+  }
+  const { problems } = validateSkills(base);
+  assert.ok(problems.some((p) => p.includes("near-duplicates")), problems.join("; "));
+  assert.equal(descriptionSimilarity(description, description), 1);
+  assert.ok(descriptionSimilarity(description, "Use when planning a wedding menu") < 0.5);
+});
+
+test("CLI --json prints a machine-readable report", () => {
+  const out = execFileSync("node", [join(root, "tools/skillcheck.mjs"), "--json"], { encoding: "utf8" });
+  const report = JSON.parse(out);
+  assert.equal(report.ok, true);
+  assert.equal(report.skills.length, 6);
+  assert.deepEqual(report.problems, []);
+  assert.equal(report.triggers.passed, report.triggers.total);
 });
 
 test("CLI exits 0 on the bundled skills and 2 on bad usage", () => {
