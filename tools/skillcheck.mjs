@@ -42,19 +42,34 @@ export function parseFrontmatter(text) {
   const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
   if (!match) return null;
   const fields = {};
-  for (const line of match[1].split(/\r?\n/)) {
-    const kv = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
+  const duplicates = [];
+  const lines = match[1].split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const kv = lines[i].match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
     if (!kv) continue;
     let value = kv[2].trim();
-    if (
-      (value.startsWith('"') && value.endsWith('"')) ||
-      (value.startsWith("'") && value.endsWith("'"))
+    // YAML block scalars (description: > / |, with optional -/+ chomping)
+    // are common in real SKILL.md files; the value is the indented lines
+    // that follow. Folded (>) joins with spaces, literal (|) with \n.
+    const block = value.match(/^([>|])[+-]?$/);
+    if (block) {
+      const collected = [];
+      while (i + 1 < lines.length && (/^\s+\S/.test(lines[i + 1]) || lines[i + 1].trim() === "")) {
+        i++;
+        collected.push(lines[i].trim());
+      }
+      while (collected.length && collected[collected.length - 1] === "") collected.pop();
+      value = collected.join(block[1] === ">" ? " " : "\n").trim();
+    } else if (
+      (value.startsWith('"') && value.endsWith('"') && value.length >= 2) ||
+      (value.startsWith("'") && value.endsWith("'") && value.length >= 2)
     ) {
       value = value.slice(1, -1);
     }
+    if (kv[1] in fields) duplicates.push(kv[1]);
     fields[kv[1]] = value;
   }
-  return { fields, body: text.slice(match[0].length) };
+  return { fields, duplicates, body: text.slice(match[0].length) };
 }
 
 export function tokenize(text) {
@@ -147,6 +162,9 @@ export function validateSkills(skillsDir) {
       continue;
     }
     const { name, description } = parsed.fields;
+    for (const field of parsed.duplicates) {
+      problems.push(`${dirName}: duplicate frontmatter field "${field}" (later value silently wins in YAML parsers)`);
+    }
     if (!name) problems.push(`${dirName}: frontmatter field "name" is required`);
     if (!description) problems.push(`${dirName}: frontmatter field "description" is required`);
     for (const field of Object.keys(parsed.fields)) {

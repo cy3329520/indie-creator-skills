@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- skillcheck now parses YAML block scalars (`description: >` / `|`,
+  with `-`/`+` chomping) instead of reading the value as a literal
+  `>`/`|`, and flags duplicate frontmatter fields.
 - `tools/skillcheck.mjs --json`: machine-readable report for CI
   (skills, problems, trigger results; exit codes unchanged).
 - skillcheck now also flags unknown frontmatter fields (typo guard),

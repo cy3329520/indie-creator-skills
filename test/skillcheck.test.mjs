@@ -45,6 +45,19 @@ test("parseFrontmatter reads quoted values and body", () => {
   assert.equal(parseFrontmatter("# no frontmatter"), null);
 });
 
+test("parseFrontmatter reads YAML block scalars and flags duplicates", () => {
+  const folded = parseFrontmatter(
+    "---\nname: demo\ndescription: >\n  Use when testing folded\n  block scalar descriptions\nlicense: MIT\n---\n# Body\n",
+  );
+  assert.equal(folded.fields.description, "Use when testing folded block scalar descriptions");
+  assert.equal(folded.fields.license, "MIT");
+  const literal = parseFrontmatter("---\nname: demo\ndescription: |-\n  line one\n  line two\n---\n");
+  assert.equal(literal.fields.description, "line one\nline two");
+  const dup = parseFrontmatter("---\nname: a\nname: b\n---\n");
+  assert.deepEqual(dup.duplicates, ["name"]);
+  assert.equal(dup.fields.name, "b");
+});
+
 test("tokenize keeps English keywords and CJK bigrams, drops stopwords", () => {
   const tokens = tokenize("Use when checking 字幕体检 for the video");
   assert.ok(tokens.has("checking"));
