@@ -171,3 +171,11 @@ test("CLI exits 0 on the bundled skills and 2 on bad usage", () => {
     (err) => err.status === 2,
   );
 });
+
+test("frontmatter parsing tolerates a BOM and trailing spaces on delimiters", () => {
+  const parsed = parseFrontmatter(
+    "\uFEFF---  \nname: demo-skill\ndescription: \"Use when demoing.\"\n---\t\n## When to use\nBody.\n",
+  );
+  assert.equal(parsed.fields.name, "demo-skill");
+  assert.match(parsed.body, /^## When to use/);
+});

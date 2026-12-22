@@ -39,7 +39,11 @@ const STOPWORDS = new Set([
 ]);
 
 export function parseFrontmatter(text) {
-  const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+  // Tolerate a UTF-8 BOM (Windows editors) and trailing spaces/tabs on
+  // the --- delimiters; both are valid in practice and previously made
+  // a well-formed SKILL.md report "frontmatter missing or malformed".
+  const clean = text.replace(/^\uFEFF/, "");
+  const match = clean.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*\r?\n?/);
   if (!match) return null;
   const fields = {};
   const duplicates = [];
@@ -69,7 +73,7 @@ export function parseFrontmatter(text) {
     if (kv[1] in fields) duplicates.push(kv[1]);
     fields[kv[1]] = value;
   }
-  return { fields, duplicates, body: text.slice(match[0].length) };
+  return { fields, duplicates, body: clean.slice(match[0].length) };
 }
 
 export function tokenize(text) {

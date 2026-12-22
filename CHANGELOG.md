@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- skillcheck frontmatter parsing now tolerates a UTF-8 BOM and trailing
+  spaces/tabs on the `---` delimiters instead of reporting a well-formed
+  SKILL.md as malformed.
+
 - skillcheck now parses YAML block scalars (`description: >` / `|`,
   with `-`/`+` chomping) instead of reading the value as a literal
   `>`/`|`, and flags duplicate frontmatter fields.
