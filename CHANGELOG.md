@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- skillcheck strips YAML inline comments from plain frontmatter scalars
+  (`name: my-skill # dir name` previously read the comment into the name
+  and failed validation); `#` inside quotes or without a preceding
+  space is kept.
+
 - skillcheck frontmatter parsing now tolerates a UTF-8 BOM and trailing
   spaces/tabs on the `---` delimiters instead of reporting a well-formed
   SKILL.md as malformed.

@@ -179,3 +179,14 @@ test("frontmatter parsing tolerates a BOM and trailing spaces on delimiters", ()
   assert.equal(parsed.fields.name, "demo-skill");
   assert.match(parsed.body, /^## When to use/);
 });
+
+test("frontmatter plain scalars strip YAML inline comments, quoted # kept", () => {
+  const parsed = parseFrontmatter(
+    "---\nname: demo-skill # must match the directory\ndescription: \"Use when demoing #tags.\"\nlicense: MIT # permissive\n---\nBody.\n",
+  );
+  assert.equal(parsed.fields.name, "demo-skill");
+  assert.equal(parsed.fields.description, "Use when demoing #tags.");
+  assert.equal(parsed.fields.license, "MIT");
+  const hash = parseFrontmatter("---\nname: c#sharp\ndescription: x\n---\n");
+  assert.equal(hash.fields.name, "c#sharp");
+});

@@ -69,6 +69,12 @@ export function parseFrontmatter(text) {
       (value.startsWith("'") && value.endsWith("'") && value.length >= 2)
     ) {
       value = value.slice(1, -1);
+    } else if (!value.startsWith('"') && !value.startsWith("'")) {
+      // YAML plain scalars end at a " #..." comment; without stripping it,
+      // `name: my-skill # dir name` read the comment into the name and
+      // then failed kebab-case / directory-match on a valid file.
+      // A "#" not preceded by whitespace (e.g. "C#") stays part of the value.
+      value = value.replace(/\s+#.*$/, "").trim();
     }
     if (kv[1] in fields) duplicates.push(kv[1]);
     fields[kv[1]] = value;
