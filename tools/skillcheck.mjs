@@ -64,12 +64,32 @@ export function parseFrontmatter(text) {
       }
       while (collected.length && collected[collected.length - 1] === "") collected.pop();
       value = collected.join(block[1] === ">" ? " " : "\n").trim();
-    } else if (
-      (value.startsWith('"') && value.endsWith('"') && value.length >= 2) ||
-      (value.startsWith("'") && value.endsWith("'") && value.length >= 2)
-    ) {
-      value = value.slice(1, -1);
-    } else if (!value.startsWith('"') && !value.startsWith("'")) {
+    } else if (value.startsWith('"') || value.startsWith("'")) {
+      // Quoted scalar, optionally followed by a " #..." comment:
+      // `name: "demo" # dir` previously kept the quotes and comment in
+      // the value (it neither ends with the quote nor takes the plain
+      // branch), failing kebab-case on a valid file. Scan for the
+      // closing quote honouring YAML escapes (\\" in double quotes,
+      // '' in single quotes) so a # inside the quotes stays literal.
+      const quote = value[0];
+      let out = "";
+      let closed = false;
+      for (let k = 1; k < value.length; k++) {
+        const ch = value[k];
+        if (quote === '"' && ch === "\\" && k + 1 < value.length) {
+          out += value[++k];
+        } else if (ch === quote && quote === "'" && value[k + 1] === "'") {
+          out += "'";
+          k++;
+        } else if (ch === quote) {
+          closed = true;
+          break;
+        } else {
+          out += ch;
+        }
+      }
+      if (closed) value = out;
+    } else {
       // YAML plain scalars end at a " #..." comment; without stripping it,
       // `name: my-skill # dir name` read the comment into the name and
       // then failed kebab-case / directory-match on a valid file.

@@ -190,3 +190,12 @@ test("frontmatter plain scalars strip YAML inline comments, quoted # kept", () =
   const hash = parseFrontmatter("---\nname: c#sharp\ndescription: x\n---\n");
   assert.equal(hash.fields.name, "c#sharp");
 });
+
+test("frontmatter quoted scalars may be followed by a comment", () => {
+  const parsed = parseFrontmatter(
+    "---\nname: \"demo-skill\" # must match the directory\ndescription: 'Use when it''s #live.' # trigger note\nlicense: \"MIT \\\"x\\\"\" # permissive\n---\nBody.\n",
+  );
+  assert.equal(parsed.fields.name, "demo-skill");
+  assert.equal(parsed.fields.description, "Use when it's #live.");
+  assert.equal(parsed.fields.license, 'MIT "x"');
+});
